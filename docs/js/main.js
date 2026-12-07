@@ -69,8 +69,8 @@ const syncBtn = /** @type {HTMLButtonElement} */ (
 const syncSpinnerEl = /** @type {HTMLSpanElement} */ (
   document.getElementById("sync-spinner")
 );
-const syncToastSlot = /** @type {HTMLDivElement} */ (
-  document.getElementById("sync-toast-slot")
+const syncToastEl = /** @type {HTMLDivElement} */ (
+  document.getElementById("sync-toast")
 );
 const installGuideSlot = /** @type {HTMLDivElement} */ (
   document.getElementById("install-guide-slot")
@@ -158,13 +158,8 @@ function renderSyncBar() {
   syncBtn.disabled = syncing;
   syncSpinnerEl.hidden = !syncing;
 
-  syncToastSlot.innerHTML = "";
-  if (syncMsg) {
-    const toast = document.createElement("div");
-    toast.className = "sync-toast";
-    toast.textContent = syncMsg;
-    syncToastSlot.appendChild(toast);
-  }
+  syncToastEl.hidden = !syncMsg;
+  syncToastEl.textContent = syncMsg ?? "";
 }
 
 function renderInstallGuide() {
