@@ -1,15 +1,19 @@
-import { countUncompleted } from "./storage/taskStore";
-import { getSettings, setSettings } from "./storage/settings";
+// @ts-check
+import { countUncompleted } from "./storage/taskStore.js";
+import { getSettings, setSettings } from "./storage/settings.js";
 
-/** 未完了タスク件数をアプリアイコンのバッジに反映する。 */
-export async function updateBadge(): Promise<void> {
+/**
+ * 未完了タスク件数をアプリアイコンのバッジに反映する。
+ * @returns {Promise<void>}
+ */
+export async function updateBadge() {
   const count = countUncompleted();
   try {
     if ("setAppBadge" in navigator) {
       if (count > 0) {
         await navigator.setAppBadge(count);
-      } else {
-        await navigator.clearAppBadge?.();
+      } else if ("clearAppBadge" in navigator) {
+        await navigator.clearAppBadge();
       }
     }
   } catch (e) {
@@ -21,8 +25,9 @@ export async function updateBadge(): Promise<void> {
 /**
  * 通知許可をリクエストする。iOS PWA ではバッジ表示に通知許可が前提となる。
  * 拒否されてもアプリはバッジなしで通常動作する。
+ * @returns {Promise<NotificationPermission>}
  */
-export async function requestNotificationPermission(): Promise<NotificationPermission> {
+export async function requestNotificationPermission() {
   setSettings({ notificationRequested: true });
   if (!("Notification" in window)) return "denied";
   if (Notification.permission !== "default") return Notification.permission;
@@ -33,8 +38,11 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   }
 }
 
-/** 初回のみ通知許可を自動リクエストする。 */
-export async function maybeRequestNotificationPermissionOnce(): Promise<void> {
+/**
+ * 初回のみ通知許可を自動リクエストする。
+ * @returns {Promise<void>}
+ */
+export async function maybeRequestNotificationPermissionOnce() {
   const { notificationRequested } = getSettings();
   if (!notificationRequested) {
     await requestNotificationPermission();

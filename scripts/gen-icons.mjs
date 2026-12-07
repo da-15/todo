@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const outDir = join(__dirname, "..", "public");
+const outDir = join(__dirname, "..", "docs");
 mkdirSync(outDir, { recursive: true });
 
 // ---- 最小 PNG エンコーダ ----
