@@ -1,1 +1,76 @@
-if(!self.define){let e,i={};const n=(n,r)=>(n=new URL(n+".js",r).href,i[n]||new Promise(i=>{if("document"in self){const e=document.createElement("script");e.src=n,e.onload=i,document.head.appendChild(e)}else e=n,importScripts(n),i()}).then(()=>{let e=i[n];if(!e)throw new Error(`Module ${n} didn’t register its module`);return e}));self.define=(r,s)=>{const o=e||("document"in self?document.currentScript.src:"")||location.href;if(i[o])return;let c={};const f=e=>n(e,o),d={module:{uri:o},exports:c,require:f};i[o]=Promise.all(r.map(e=>d[e]||f(e))).then(e=>(s(...e),c))}}define(["./workbox-9c191d2f"],function(e){"use strict";self.skipWaiting(),e.clientsClaim(),e.precacheAndRoute([{url:"registerSW.js",revision:"454fe7386cca8b0e3709e195161a6741"},{url:"index.html",revision:"8bdd3f909e42aea51c4edcec6a151202"},{url:"icon-512.png",revision:"508e368dbc82019f00fee8fe8d9f43ca"},{url:"icon-192.png",revision:"31365d5f9925781a7482dbfe23eecf5e"},{url:"favicon.svg",revision:"c5d417dac6f4bf133639732f6d2fa2da"},{url:"apple-touch-icon.png",revision:"940ff1b80761de56e748cc7edb3853e3"},{url:"assets/index-CrNw3oy_.js",revision:null},{url:"assets/index-B4swspni.css",revision:null},{url:"apple-touch-icon.png",revision:"940ff1b80761de56e748cc7edb3853e3"},{url:"favicon.svg",revision:"c5d417dac6f4bf133639732f6d2fa2da"},{url:"icon-192.png",revision:"31365d5f9925781a7482dbfe23eecf5e"},{url:"icon-512.png",revision:"508e368dbc82019f00fee8fe8d9f43ca"},{url:"manifest.webmanifest",revision:"8042c951aada7d11042b7f743247d7bd"}],{}),e.cleanupOutdatedCaches(),e.registerRoute(new e.NavigationRoute(e.createHandlerBoundToURL("/todo/index.html")))});
+// キャッシュバージョン。アセットを更新したらここをインクリメントする。
+const CACHE_NAME = "todo-pwa-v2-3";
+
+const PRECACHE_URLS = [
+  "./",
+  "./index.html",
+  "./styles.css",
+  "./manifest.webmanifest",
+  "./favicon.svg",
+  "./apple-touch-icon.png",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./js/main.js",
+  "./js/config.js",
+  "./js/dateUtils.js",
+  "./js/badge.js",
+  "./js/storage/settings.js",
+  "./js/storage/syncMeta.js",
+  "./js/storage/taskStore.js",
+  "./js/google/auth.js",
+  "./js/google/tasksApi.js",
+  "./js/sync/googleTasksSync.js",
+  "./js/ui/taskItem.js",
+  "./js/ui/taskEditor.js",
+  "./js/ui/settingsView.js",
+  "./js/ui/installGuide.js",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)),
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // ナビゲーションは index.html にフォールバックしつつオフライン対応
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request).catch(() => caches.match("./index.html")),
+    );
+    return;
+  }
+
+  // アプリ本体アセット: キャッシュ優先（バックグラウンド更新なし、SW更新で入れ替え）
+  event.respondWith(
+    caches.match(event.request).then(
+      (cached) =>
+        cached ||
+        fetch(event.request).then((res) => {
+          if (res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return res;
+        }),
+    ),
+  );
+});
