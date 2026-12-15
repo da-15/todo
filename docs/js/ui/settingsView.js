@@ -1,6 +1,6 @@
 // @ts-check
 import { isGoogleConfigured } from "../config.js";
-import { isLoggedIn, login, logout, onAuthChange } from "../google/auth.js";
+import { requestAccessToken } from "../google/auth.js";
 import { requestNotificationPermission } from "../badge.js";
 import { setSyncMeta } from "../storage/syncMeta.js";
 import { clearAllTasks } from "../storage/taskStore.js";
@@ -23,7 +23,6 @@ export function openSettingsView({ onClose, onDataChanged }) {
   modal.addEventListener("click", (e) => e.stopPropagation());
   backdrop.appendChild(modal);
 
-  let loggedIn = isLoggedIn();
   let busy = false;
   /** @type {string | null} */
   let error = null;
@@ -31,29 +30,10 @@ export function openSettingsView({ onClose, onDataChanged }) {
   let notifPerm = "Notification" in window ? Notification.permission : "unsupported";
 
   const close = () => {
-    unsubAuth();
     backdrop.remove();
     onClose();
   };
   backdrop.addEventListener("click", close);
-
-  const ensureLogin = async () => {
-    if (!isLoggedIn()) await login(true);
-  };
-
-  const handleLogin = async () => {
-    busy = true;
-    error = null;
-    render();
-    try {
-      await login(true);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      busy = false;
-      render();
-    }
-  };
 
   const handleNotif = async () => {
     notifPerm = await requestNotificationPermission();
@@ -66,10 +46,10 @@ export function openSettingsView({ onClose, onDataChanged }) {
     error = null;
     render();
     try {
-      await ensureLogin();
+      const token = await requestAccessToken();
       await waitForSyncIdle();
       setSyncMeta({ lastSyncedAt: null });
-      const r = await syncWithGoogle();
+      const r = await syncWithGoogle(token);
       onDataChanged();
       error = r.errors.length
         ? `一部失敗（${r.errors.length}件）`
@@ -95,13 +75,13 @@ export function openSettingsView({ onClose, onDataChanged }) {
     error = null;
     render();
     try {
+      const token = isGoogleConfigured() ? await requestAccessToken() : null;
       if (isSyncing()) await waitForSyncIdle();
       clearAllTasks();
       setSyncMeta({ lastSyncedAt: null });
       onDataChanged();
-      if (isGoogleConfigured()) {
-        await ensureLogin();
-        const r = await syncWithGoogle();
+      if (token) {
+        const r = await syncWithGoogle(token);
         onDataChanged();
         error = r.errors.length
           ? `取り直しで一部失敗（${r.errors.length}件）`
@@ -136,35 +116,13 @@ export function openSettingsView({ onClose, onDataChanged }) {
         "クライアント ID が未設定です。<code>js/config.js</code> に " +
         "<code>GOOGLE_CLIENT_ID</code> を設定してください。";
       secGoogle.appendChild(p);
-    } else if (loggedIn) {
-      const p = document.createElement("p");
-      p.className = "muted";
-      p.textContent = "連携済み。";
-      const btn = document.createElement("button");
-      btn.className = "btn-ghost";
-      btn.type = "button";
-      btn.textContent = "ログアウト";
-      btn.addEventListener("click", () => logout());
-      secGoogle.append(p, btn);
     } else {
       const p = document.createElement("p");
       p.className = "muted";
       p.textContent =
-        "未連携。ログインすると Google Tasks と双方向同期します。" +
-        "未ログインでもローカルのみで利用できます。";
-      const btn = document.createElement("button");
-      btn.className = "btn-primary";
-      btn.type = "button";
-      btn.disabled = busy;
-      btn.textContent = busy ? "処理中…" : "Google でログイン";
-      btn.addEventListener("click", handleLogin);
-      secGoogle.append(p, btn);
-    }
-    if (error) {
-      const errP = document.createElement("p");
-      errP.className = "error";
-      errP.textContent = error;
-      secGoogle.appendChild(errP);
+        "同期ボタンを押すたびに Google アカウントで認証し、" +
+        "Google Tasks と双方向同期します。認証情報はローカルに保存しません。";
+      secGoogle.appendChild(p);
     }
     modal.appendChild(secGoogle);
 
@@ -272,11 +230,6 @@ export function openSettingsView({ onClose, onDataChanged }) {
     actions.appendChild(closeBtn);
     modal.appendChild(actions);
   }
-
-  const unsubAuth = onAuthChange((next) => {
-    loggedIn = next;
-    render();
-  });
 
   render();
   document.body.appendChild(backdrop);

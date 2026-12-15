@@ -1,6 +1,5 @@
 // @ts-check
 // Google Tasks REST API (tasks/v1) の薄いラッパー。
-import { getAccessToken, invalidateToken } from "./auth.js";
 
 const BASE = "https://tasks.googleapis.com/tasks/v1";
 
@@ -50,11 +49,12 @@ function isRateLimited(status, body) {
 
 /**
  * @template T
+ * @param {string} token
  * @param {string} path
  * @param {RequestInit & { query?: Record<string, string | undefined> }} [init]
  * @returns {Promise<T>}
  */
-async function api(path, init = {}) {
+async function api(token, path, init = {}) {
   const url = new URL(BASE + path);
   if (init.query) {
     for (const [k, v] of Object.entries(init.query)) {
@@ -67,7 +67,6 @@ async function api(path, init = {}) {
     const canRetry = attempt < MAX_RETRIES;
     const backoff = () => sleep(BASE_DELAY_MS * 2 ** attempt + Math.random() * 250);
 
-    const token = await getAccessToken();
     /** @type {Response} */
     let res;
     try {
@@ -93,9 +92,8 @@ async function api(path, init = {}) {
     }
 
     const text = await res.text();
-    if (res.status === 401) {
-      invalidateToken();
-    } else if (
+    if (
+      res.status !== 401 &&
       canRetry &&
       (isRateLimited(res.status, text) || (idempotent && res.status >= 500))
     ) {
@@ -106,36 +104,41 @@ async function api(path, init = {}) {
   }
 }
 
-/** @returns {Promise<GoogleTaskList[]>} */
-export async function listTaskLists() {
+/**
+ * @param {string} token
+ * @returns {Promise<GoogleTaskList[]>}
+ */
+export async function listTaskLists(token) {
   /** @type {{ items?: GoogleTaskList[] }} */
-  const data = await api("/users/@me/lists");
+  const data = await api(token, "/users/@me/lists");
   return data.items ?? [];
 }
 
 /**
  * 既定リストの ID を返す（@default を解決）。
+ * @param {string} token
  * @returns {Promise<string>}
  */
-export async function getDefaultTaskListId() {
+export async function getDefaultTaskListId(token) {
   /** @type {{ id: string }} */
-  const data = await api("/users/@me/lists/@default");
+  const data = await api(token, "/users/@me/lists/@default");
   return data.id;
 }
 
 /**
+ * @param {string} token
  * @param {string} listId
  * @param {{ updatedMin?: string }} [opts]
  * @returns {Promise<GoogleTask[]>}
  */
-export async function listTasks(listId, opts = {}) {
+export async function listTasks(token, listId, opts = {}) {
   /** @type {GoogleTask[]} */
   const items = [];
   /** @type {string | undefined} */
   let pageToken;
   do {
     /** @type {{ items?: GoogleTask[], nextPageToken?: string }} */
-    const data = await api(`/lists/${encodeURIComponent(listId)}/tasks`, {
+    const data = await api(token, `/lists/${encodeURIComponent(listId)}/tasks`, {
       query: {
         showDeleted: "true",
         showCompleted: "true",
@@ -152,37 +155,42 @@ export async function listTasks(listId, opts = {}) {
 }
 
 /**
+ * @param {string} token
  * @param {string} listId
  * @param {Partial<GoogleTask>} body
  * @returns {Promise<GoogleTask>}
  */
-export function insertTask(listId, body) {
-  return api(`/lists/${encodeURIComponent(listId)}/tasks`, {
+export function insertTask(token, listId, body) {
+  return api(token, `/lists/${encodeURIComponent(listId)}/tasks`, {
     method: "POST",
     body: JSON.stringify(body),
   });
 }
 
 /**
+ * @param {string} token
  * @param {string} listId
  * @param {string} taskId
  * @param {Partial<GoogleTask>} body
  * @returns {Promise<GoogleTask>}
  */
-export function patchTask(listId, taskId, body) {
+export function patchTask(token, listId, taskId, body) {
   return api(
+    token,
     `/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}`,
     { method: "PATCH", body: JSON.stringify(body) },
   );
 }
 
 /**
+ * @param {string} token
  * @param {string} listId
  * @param {string} taskId
  * @returns {Promise<void>}
  */
-export async function deleteTask(listId, taskId) {
+export async function deleteTask(token, listId, taskId) {
   await api(
+    token,
     `/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}`,
     { method: "DELETE" },
   );

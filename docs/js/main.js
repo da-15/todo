@@ -10,7 +10,7 @@ import {
 import { getSyncMeta } from "./storage/syncMeta.js";
 import { getSettings, setSettings } from "./storage/settings.js";
 import { isGoogleConfigured } from "./config.js";
-import { isLoggedIn, login, warmUp } from "./google/auth.js";
+import { requestAccessToken, warmUp } from "./google/auth.js";
 import { syncWithGoogle } from "./sync/googleTasksSync.js";
 import { maybeRequestNotificationPermissionOnce, updateBadge } from "./badge.js";
 import { createTaskItemController } from "./ui/taskItem.js";
@@ -366,10 +366,8 @@ async function handleSync() {
   syncing = true;
   renderSyncBar();
   try {
-    if (!isLoggedIn()) {
-      await login(true);
-    }
-    const result = await syncWithGoogle();
+    const token = await requestAccessToken();
+    const result = await syncWithGoogle(token);
     lastSync = getSyncMeta().lastSyncedAt;
     refresh();
     const pushed = result.pushedNew + result.pushedUpdated + result.pushedDeleted;

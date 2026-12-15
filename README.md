@@ -42,7 +42,7 @@ node scripts/gen-icons.mjs
 ## Google Tasks 連携の設定
 
 `docs/js/config.js` の `GOOGLE_CLIENT_ID` に OAuth クライアント ID（ウェブアプリケーション）を設定します。
-アクセストークンはメモリ保持のみで、localStorage には保存しません。
+アクセストークンは同期のたびに取得し、ローカルには保存しません。
 
 ## ディレクトリ
 

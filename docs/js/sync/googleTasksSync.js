@@ -15,7 +15,6 @@ import {
   patchTask,
   TasksApiError,
 } from "../google/tasksApi.js";
-import { isLoggedIn } from "../google/auth.js";
 
 /**
  * @typedef {import("../storage/taskStore.js").TodoTask} TodoTask
@@ -125,10 +124,13 @@ function mergeConcurrentEdits(synced, snapshot) {
 /** @type {Promise<SyncResult> | null} */
 let inFlight = null;
 
-/** @returns {Promise<SyncResult>} */
-export function syncWithGoogle() {
+/**
+ * @param {string} token
+ * @returns {Promise<SyncResult>}
+ */
+export function syncWithGoogle(token) {
   if (!inFlight) {
-    inFlight = runSync().finally(() => {
+    inFlight = runSync(token).finally(() => {
       inFlight = null;
     });
   }
@@ -147,8 +149,11 @@ export async function waitForSyncIdle() {
   }
 }
 
-/** @returns {Promise<SyncResult>} */
-async function runSync() {
+/**
+ * @param {string} token
+ * @returns {Promise<SyncResult>}
+ */
+async function runSync(token) {
   /** @type {SyncResult} */
   const result = {
     pushedNew: 0,
@@ -163,7 +168,7 @@ async function runSync() {
   };
 
   const meta = getSyncMeta();
-  const listId = meta.taskListId ?? (await getDefaultTaskListId());
+  const listId = meta.taskListId ?? (await getDefaultTaskListId(token));
   const lastSync = meta.lastSyncedAt ? (meta.pullCursor ?? meta.lastSyncedAt) : null;
 
   let tasks = getAllTasksRaw();
@@ -186,7 +191,7 @@ async function runSync() {
       if (task.isDeleted) {
         if (task.googleTaskId) {
           try {
-            await apiDeleteTask(task.googleTaskListId ?? listId, task.googleTaskId);
+            await apiDeleteTask(token, task.googleTaskListId ?? listId, task.googleTaskId);
             result.pushedDeleted++;
             result.log.push(`delete → Google: ${task.name}`);
           } catch (e) {
@@ -204,7 +209,7 @@ async function runSync() {
       const changedSinceSync = isPendingSync(task);
 
       if (!task.googleTaskId) {
-        const created = await insertTask(listId, localToGoogleBody(task));
+        const created = await insertTask(token, listId, localToGoogleBody(task));
         task.googleTaskId = created.id;
         task.googleTaskListId = listId;
         task.syncedAt = created.updated ?? new Date().toISOString();
@@ -214,6 +219,7 @@ async function runSync() {
       } else if (changedSinceSync) {
         try {
           const updated = await patchTask(
+            token,
             task.googleTaskListId ?? listId,
             task.googleTaskId,
             localToGoogleBody(task),
@@ -227,7 +233,7 @@ async function runSync() {
             task.googleTaskId = null;
             task.googleTaskListId = null;
             task.syncedAt = null;
-            const created = await insertTask(listId, localToGoogleBody(task));
+            const created = await insertTask(token, listId, localToGoogleBody(task));
             task.googleTaskId = created.id;
             task.googleTaskListId = listId;
             task.syncedAt = created.updated ?? new Date().toISOString();
@@ -242,7 +248,7 @@ async function runSync() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       result.errors.push(`push 失敗 (${task.name}): ${msg}`);
-      if (!isLoggedIn()) authLost = true;
+      if (e instanceof TasksApiError && e.status === 401) authLost = true;
     }
   }
   if (authLost) {
@@ -259,7 +265,7 @@ async function runSync() {
   const nextSyncFrom = new Date(Date.now() - PULL_OVERLAP_MS).toISOString();
   try {
     if (authLost) throw new Error("認証切れのため中止");
-    remoteTasks = await listTasks(listId, {
+    remoteTasks = await listTasks(token, listId, {
       updatedMin: lastSync ?? undefined,
     });
     pullOk = true;
