@@ -14,7 +14,7 @@ import { GOOGLE_CLIENT_ID, GOOGLE_TASKS_SCOPE, isGoogleConfigured } from "../con
  * @property {string} [message]
  *
  * @typedef {Object} TokenClient
- * @property {(overrides?: { prompt?: string }) => void} requestAccessToken
+ * @property {(overrides?: { prompt?: string, login_hint?: string }) => void} requestAccessToken
  * @property {(resp: TokenResponse) => void} callback
  */
 
@@ -76,10 +76,10 @@ export async function warmUp() {
 
 /**
  * Google 認証ポップアップを開き、アクセストークンを 1 回取得する。
- * @param {{ selectAccount?: boolean }} [opts]
+ * @param {{ selectAccount?: boolean, loginHint?: string }} [opts]
  * @returns {Promise<string>}
  */
-export function requestAccessToken({ selectAccount = false } = {}) {
+export function requestAccessToken({ selectAccount = false, loginHint = "" } = {}) {
   return new Promise((resolve, reject) => {
     let settled = false;
     /** @param {() => void} fn */
@@ -108,7 +108,12 @@ export function requestAccessToken({ selectAccount = false } = {}) {
       activeErrorHandler = (err) => {
         finish(() => reject(new Error(describeGisError(err))));
       };
-      client.requestAccessToken({ prompt: selectAccount ? "select_account" : "" });
+      /** @type {{ prompt: string, login_hint?: string }} */
+      const overrides = { prompt: selectAccount ? "select_account" : "" };
+      if (!selectAccount && loginHint) {
+        overrides.login_hint = loginHint;
+      }
+      client.requestAccessToken(overrides);
     };
 
     if (!isGoogleConfigured()) {
@@ -145,5 +150,24 @@ function describeGisError(err) {
       return "認証ウィンドウを開けませんでした（ポップアップがブロックされた可能性があります）";
     default:
       return `認証に失敗しました${err.type ? `（${err.type}）` : ""}`;
+  }
+}
+
+/**
+ * 取得済みアクセストークンから同期先アカウントのメールアドレスを取得する。
+ * 失敗しても同期自体は止めないため null を返す。
+ * @param {string} token
+ * @returns {Promise<string | null>}
+ */
+export async function fetchUserEmail(token) {
+  try {
+    const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return typeof data?.email === "string" ? data.email : null;
+  } catch {
+    return null;
   }
 }

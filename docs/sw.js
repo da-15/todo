@@ -1,5 +1,5 @@
 // キャッシュバージョン。アセットを更新したらここをインクリメントする。
-const CACHE_NAME = "todo-pwa-v2-5";
+const CACHE_NAME = "todo-pwa-v2-6";
 
 const PRECACHE_URLS = [
   "./",

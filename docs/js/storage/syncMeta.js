@@ -6,10 +6,16 @@ import { STORAGE_KEYS } from "../config.js";
  * @property {string | null} lastSyncedAt 前回同期（pull 成功）の完了時刻。null なら次回は全件取得
  * @property {string | null} [pullCursor] 次回の差分取得に使う updatedMin
  * @property {string | null} taskListId 同期対象リスト
+ * @property {string | null} [accountEmail] 最後に同期した Google アカウント
  */
 
 /** @type {SyncMeta} */
-const DEFAULT = { lastSyncedAt: null, pullCursor: null, taskListId: null };
+const DEFAULT = {
+  lastSyncedAt: null,
+  pullCursor: null,
+  taskListId: null,
+  accountEmail: null,
+};
 
 /** @returns {SyncMeta} */
 export function getSyncMeta() {

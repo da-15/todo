@@ -15,6 +15,7 @@ import {
   patchTask,
   TasksApiError,
 } from "../google/tasksApi.js";
+import { fetchUserEmail } from "../google/auth.js";
 
 /**
  * @typedef {import("../storage/taskStore.js").TodoTask} TodoTask
@@ -168,6 +169,7 @@ async function runSync(token) {
   };
 
   const meta = getSyncMeta();
+  const emailPromise = fetchUserEmail(token);
   const listId = meta.taskListId ?? (await getDefaultTaskListId(token));
   const lastSync = meta.lastSyncedAt ? (meta.pullCursor ?? meta.lastSyncedAt) : null;
 
@@ -367,11 +369,13 @@ async function runSync(token) {
 
   saveAllRaw(mergeConcurrentEdits(tasks, snapshot));
   const finishedAt = new Date().toISOString();
-  setSyncMeta(
-    pullOk
+  const accountEmail = await emailPromise;
+  setSyncMeta({
+    ...(pullOk
       ? { lastSyncedAt: finishedAt, pullCursor: nextSyncFrom, taskListId: listId }
-      : { taskListId: listId },
-  );
+      : { taskListId: listId }),
+    ...(accountEmail ? { accountEmail } : {}),
+  });
   result.finishedAt = finishedAt;
 
   if (result.log.length) console.info("[sync]", result.log);

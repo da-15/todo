@@ -2,7 +2,7 @@
 import { isGoogleConfigured } from "../config.js";
 import { requestAccessToken } from "../google/auth.js";
 import { requestNotificationPermission } from "../badge.js";
-import { setSyncMeta } from "../storage/syncMeta.js";
+import { getSyncMeta, setSyncMeta } from "../storage/syncMeta.js";
 import { clearAllTasks } from "../storage/taskStore.js";
 import { isSyncing, syncWithGoogle, waitForSyncIdle } from "../sync/googleTasksSync.js";
 
@@ -46,7 +46,8 @@ export function openSettingsView({ onClose, onDataChanged }) {
     error = null;
     render();
     try {
-      const token = await requestAccessToken();
+      const loginHint = getSyncMeta().accountEmail ?? "";
+      const token = await requestAccessToken({ loginHint });
       await waitForSyncIdle();
       setSyncMeta({ lastSyncedAt: null });
       const r = await syncWithGoogle(token);
@@ -80,7 +81,12 @@ export function openSettingsView({ onClose, onDataChanged }) {
         : null;
       if (isSyncing()) await waitForSyncIdle();
       clearAllTasks();
-      setSyncMeta({ lastSyncedAt: null });
+      setSyncMeta({
+        lastSyncedAt: null,
+        pullCursor: null,
+        taskListId: null,
+        accountEmail: null,
+      });
       onDataChanged();
       if (token) {
         const r = await syncWithGoogle(token);
@@ -119,12 +125,17 @@ export function openSettingsView({ onClose, onDataChanged }) {
         "<code>GOOGLE_CLIENT_ID</code> を設定してください。";
       secGoogle.appendChild(p);
     } else {
+      const accountEmail = getSyncMeta().accountEmail;
+      const acctP = document.createElement("p");
+      acctP.textContent = accountEmail
+        ? `同期先アカウント: ${accountEmail}`
+        : "同期先アカウント: 未設定（同期時に接続します）";
       const p = document.createElement("p");
       p.className = "muted";
       p.textContent =
         "同期ボタンを押すたびに Google アカウントで認証し、" +
         "Google Tasks と双方向同期します。認証情報はローカルに保存しません。";
-      secGoogle.appendChild(p);
+      secGoogle.append(acctP, p);
     }
     modal.appendChild(secGoogle);
 

@@ -366,7 +366,8 @@ async function handleSync() {
   syncing = true;
   renderSyncBar();
   try {
-    const token = await requestAccessToken();
+    const loginHint = getSyncMeta().accountEmail ?? "";
+    const token = await requestAccessToken({ loginHint });
     const result = await syncWithGoogle(token);
     lastSync = getSyncMeta().lastSyncedAt;
     refresh();

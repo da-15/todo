@@ -5,7 +5,8 @@
 export const GOOGLE_CLIENT_ID =
   "672583368276-j10rtoj7pv4109hk6461oi65mvgrfkgv.apps.googleusercontent.com";
 
-export const GOOGLE_TASKS_SCOPE = "https://www.googleapis.com/auth/tasks";
+export const GOOGLE_TASKS_SCOPE =
+  "https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/userinfo.email";
 
 /** @returns {boolean} */
 export const isGoogleConfigured = () => GOOGLE_CLIENT_ID.length > 0;
