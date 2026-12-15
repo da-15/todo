@@ -75,7 +75,9 @@ export function openSettingsView({ onClose, onDataChanged }) {
     error = null;
     render();
     try {
-      const token = isGoogleConfigured() ? await requestAccessToken() : null;
+      const token = isGoogleConfigured()
+        ? await requestAccessToken({ selectAccount: true })
+        : null;
       if (isSyncing()) await waitForSyncIdle();
       clearAllTasks();
       setSyncMeta({ lastSyncedAt: null });

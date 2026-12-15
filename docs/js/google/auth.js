@@ -76,9 +76,10 @@ export async function warmUp() {
 
 /**
  * Google 認証ポップアップを開き、アクセストークンを 1 回取得する。
+ * @param {{ selectAccount?: boolean }} [opts]
  * @returns {Promise<string>}
  */
-export function requestAccessToken() {
+export function requestAccessToken({ selectAccount = false } = {}) {
   return new Promise((resolve, reject) => {
     let settled = false;
     /** @param {() => void} fn */
@@ -107,7 +108,7 @@ export function requestAccessToken() {
       activeErrorHandler = (err) => {
         finish(() => reject(new Error(describeGisError(err))));
       };
-      client.requestAccessToken({ prompt: "" });
+      client.requestAccessToken({ prompt: selectAccount ? "select_account" : "" });
     };
 
     if (!isGoogleConfigured()) {
